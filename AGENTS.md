@@ -1,6 +1,6 @@
 # Zephyr
 
-Zephyr is a Scoop bucket: lightweight, refined tools for seamless workflows. Public source, issues, PRs, commits, and documentation are English. `README.md` governs; keep `README_zh-Hans.md` synchronized in natural Chinese. README prose and the GitHub About description keep a literary, humane voice; commands and facts stay exact.
+Zephyr is a Scoop bucket: lightweight, refined tools for seamless workflows. Public source, issues, PRs, commits, and documentation are English. `README.md` governs; keep `README.zh-CN.md` synchronized in natural Chinese. README prose and the GitHub About description keep a literary, humane voice; commands and facts stay exact.
 
 ## Delivery and tracker
 
@@ -23,3 +23,7 @@ Labels map state: `ready-for-agent` -> `in-progress` -> `done`; use `blocked` wi
 ## Distribution and license
 
 This bucket ships manifests, not release artifacts. App versions and licenses belong to their upstream projects. A bucket release workflow, release reminder, and bucket SemVer are inapplicable. Preserve existing history, tags, releases, and public URLs. Repository contributions use MIT; see `LICENSE`.
+
+## Product checks
+
+Run `python tools/product_policy.py` before delivery. Keep headers within 72 characters and aim for 50. Use lowercase prose, preserve brand casing and reserve backticks for technical tokens. Explain one change in a sentence or list multiple changes with `- ` bullets. Keep both README languages synchronized.

@@ -2,10 +2,11 @@
     <h1>🎐 Zephyr</h1>
     <p>Lightweight, refined tools for seamless workflows.</p>
     <p>
-        <a href="https://github.com/Hezric/ScoopZephyr/actions/workflows/ci.yml"><img src="https://github.com/Hezric/ScoopZephyr/actions/workflows/ci.yml/badge.svg" alt="Bucket tests and policy"></a>
-        <a href="https://github.com/Hezric/ScoopZephyr/actions/workflows/excavator.yml"><img src="https://github.com/Hezric/ScoopZephyr/actions/workflows/excavator.yml/badge.svg" alt="Automatic manifest updates"></a>
+        <a href="https://github.com/Hezric/ScoopZephyr/actions/workflows/ci.yml"><img src="https://github.com/Hezric/ScoopZephyr/actions/workflows/ci.yml/badge.svg?branch=main" alt="Bucket tests and policy"></a>
+        <a href="https://github.com/Hezric/ScoopZephyr/actions/workflows/excavator.yml"><img src="https://github.com/Hezric/ScoopZephyr/actions/workflows/excavator.yml/badge.svg?branch=main" alt="Automatic manifest updates"></a>
+        <a href="https://github.com/Hezric/ScoopZephyr/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT"></a>
     </p>
-    <p>English | <a href="README_zh-Hans.md">简体中文</a></p>
+    <p>English · <a href="README.zh-CN.md">中文</a></p>
 </div>
 
 A small [Scoop](https://scoop.sh) bucket for Windows, gathering useful tools that leave room for the work you care about.
@@ -46,11 +47,3 @@ launching can change volume or Wi-Fi state. Preserve settings and startup regist
 | `hex` | Local-first voice dictation with on-device speech recognition. | [Hex](https://github.com/anomalyco/hex) |
 | `homing` | Keeps a saved Windows Wi-Fi network within reach. | [Homing](https://github.com/Hezric/Homing) |
 | `lineup` | A JSON-first Windows startup manager. | [Lineup](https://github.com/Hezric/Lineup) |
-
-## Contribute
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for manifest tests and contributions, and [AGENTS.md](AGENTS.md) for the complete delivery rules. GitHub Issues is the tracker; specifications use parent issues and tickets use native sub-issues, with `ready-for-agent`, `in-progress`, `blocked`, and `done` labels.
-
-Use signed commits, lowercase scoped Conventional Commits and PR titles, and `<type>/<short-desc>` branches. Required `test` and `policy` checks guard a signed, linear main; changes normally land through squash PRs. [Automatic updates](docs/features/manifest-updates.md) stage verified bot commits, run those same checks and PR policy, and squash-merge the checked update without a bypass. Dependabot groups GitHub Actions updates weekly and auto squash-merges them after checks.
-
-The bucket ships manifests rather than release artifacts. Repository code is [MIT licensed](LICENSE); each app retains its upstream license.
