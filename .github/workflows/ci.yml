@@ -1,0 +1,133 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  test_powershell:
+    name: WindowsPowerShell
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Bucket
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          path: my_bucket
+      - name: Checkout Scoop
+        uses: actions/checkout@v7
+        with:
+          repository: ScoopInstaller/Scoop
+          path: scoop_core
+      - name: Init Test Suite
+        uses: potatoqualitee/psmodulecache@main
+        with:
+          modules-to-cache: BuildHelpers
+          shell: powershell
+      - name: Test Bucket
+        shell: powershell
+        run: |
+          $env:SCOOP_HOME="$(Convert-Path '.\scoop_core')"
+          $env:CI='false'
+          .\my_bucket\bin\test.ps1
+  test_pwsh:
+    name: PowerShell
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Bucket
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          path: my_bucket
+      - name: Checkout Scoop
+        uses: actions/checkout@v7
+        with:
+          repository: ScoopInstaller/Scoop
+          path: scoop_core
+      - name: Init Test Suite
+        uses: potatoqualitee/psmodulecache@main
+        with:
+          modules-to-cache: BuildHelpers
+          shell: pwsh
+      - name: Test Bucket
+        shell: pwsh
+        run: |
+          $env:SCOOP_HOME="$(Convert-Path '.\scoop_core')"
+          $env:CI='false'
+          .\my_bucket\bin\test.ps1
+      - name: Test tray portable migration
+        shell: pwsh
+        run: pwsh -NoProfile -File my_bucket/.github/scripts/test-tray-portable.ps1
+  test:
+    if: always()
+    needs: [test_powershell, test_pwsh]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both PowerShell suites
+        env:
+          WINDOWS_POWERSHELL: ${{ needs.test_powershell.result }}
+          POWERSHELL: ${{ needs.test_pwsh.result }}
+        run: test "$WINDOWS_POWERSHELL" = success && test "$POWERSHELL" = success
+      - uses: actions/checkout@v7
+      - name: Test updater publication gates
+        shell: pwsh
+        run: |
+          ./.github/scripts/test-excavator.ps1
+          ./.github/scripts/test-excavator-publish.ps1
+  policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: commit-check/commit-check-action@v2
+        with:
+          branch: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'dependabot/') }}
+          pr-title: ${{ github.event_name == 'pull_request' }}
+      - name: Check exact branch name
+        if: github.event_name == 'pull_request' || github.ref_type == 'branch'
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [[ "$BRANCH" != dependabot/* && ( "$EVENT" == pull_request || "$BRANCH" != main ) ]]; then
+            [[ "$BRANCH" =~ ^(feat|fix|perf|refactor|docs|style|test|build|ci|chore|revert)/[a-z0-9]+(-[a-z0-9]+)*$ ]]
+          fi
+      - name: Check product documentation
+        run: python3 tools/product_policy.py
+      - name: Check squash message
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 tools/product_policy.py --pr
+      - name: Check every pushed commit
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          from tools.product_policy import message
+          def git(*args):
+              return subprocess.check_output(['git', *args], text=True).strip()
+          before = os.environ['BEFORE']
+          known = before.strip('0') and subprocess.run(['git', 'cat-file', '-e', before + '^{commit}'], capture_output=True).returncode == 0
+          if not known:
+              main = subprocess.run(['git', 'rev-parse', '--verify', 'origin/main'], capture_output=True, text=True)
+              before = ''
+              if main.returncode == 0:
+                  base = subprocess.run(['git', 'merge-base', 'HEAD', 'origin/main'], capture_output=True, text=True)
+                  if base.returncode != 1:
+                      base.check_returncode()
+                      before = base.stdout.strip()
+          rev = f'{before}..HEAD' if before else 'HEAD'
+          for sha in git('rev-list', rev).splitlines():
+              message(git('show', '-s', '--format=%B', sha))
+          PY
