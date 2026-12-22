@@ -47,3 +47,4 @@ launching can change volume or Wi-Fi state. Preserve settings and startup regist
 | `hex` | Local-first voice dictation with on-device speech recognition. | [Hex](https://github.com/anomalyco/hex) |
 | `homing` | Keeps a saved Windows Wi-Fi network within reach. | [Homing](https://github.com/Hezric/Homing) |
 | `lineup` | A JSON-first Windows startup manager. | [Lineup](https://github.com/Hezric/Lineup) |
+| `truing` | Semantic linting powered by decision models. | [Truing](https://github.com/Hezric/Truing) |

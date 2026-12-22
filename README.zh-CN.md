@@ -47,3 +47,4 @@ Earmuff 和 Homing 只检查可执行文件存在，不启动程序；启动可�
 | `hex` | 在设备本地识别语音，将听写结果输入当前应用。 | [Hex](https://github.com/anomalyco/hex) |
 | `homing` | 在已保存的 Wi-Fi 网络断开后，自动尝试重新连接。 | [Homing](https://github.com/Hezric/Homing) |
 | `lineup` | 以 JSON 为主要接口的 Windows 启动项管理器。 | [Lineup](https://github.com/Hezric/Lineup) |
+| `truing` | 由决策模型驱动的语义检查工具。 | [Truing](https://github.com/Hezric/Truing) |
