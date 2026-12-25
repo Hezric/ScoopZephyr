@@ -15,6 +15,31 @@ foreach ($name in $testEnvironment.Keys) {
     [Environment]::SetEnvironmentVariable($name, $testEnvironment[$name])
 }
 
+$cuaRaw = [IO.File]::ReadAllText((Join-Path $workspace 'bucket/cua-driver.json'))
+$cuaLf = $cuaRaw.Replace("`r`n", "`n")
+$cuaB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($cuaLf))
+$cuaVersion = ($cuaRaw | ConvertFrom-Json).version
+$lineupRaw = [IO.File]::ReadAllText((Join-Path $workspace 'bucket/lineup.json'))
+$lineupLf = $lineupRaw.Replace("`r`n", "`n")
+$lineupB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($lineupLf))
+$lineupVersion = ($lineupRaw | ConvertFrom-Json).version
+$excavatorScript = [scriptblock]::Create([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'excavator.ps1')))
+$unrelatedRuns = @{ workflow_runs = @(@{
+    id = 99; event = 'pull_request'; path = '.github/workflows/ci.yml'
+    head_sha = 'bot-sha'; head_branch = 'chore/update-apps-42-1'
+    head_repository = @{ full_name = 'other/repo' }
+    pull_requests = @(@{ number = 7 }); status = 'completed'; conclusion = 'success'
+}) }
+$apiRepoPrefix = 'https://api.github.com/repos/Hezric/ScoopZephyr'
+$okCheckRuns = @{ check_runs = @(
+    @{ name = 'test'; head_sha = 'bot-sha'; app = @{ id = 15368 }; status = 'completed'; conclusion = 'success' },
+    @{ name = 'policy'; head_sha = 'bot-sha'; app = @{ id = 15368 }; status = 'completed'; conclusion = 'success' }
+) }
+$failCheckRuns = @{ check_runs = @(
+    @{ name = 'test'; head_sha = 'bot-sha'; app = @{ id = 15368 }; status = 'completed'; conclusion = 'failure' },
+    @{ name = 'policy'; head_sha = 'bot-sha'; app = @{ id = 15368 }; status = 'completed'; conclusion = 'failure' }
+) }
+
 function git {
     $global:LASTEXITCODE = 0
     switch ($args -join ' ') {
@@ -23,7 +48,7 @@ function git {
             if ($scenario -eq 'several-apps') { 'bucket/lineup.json' }
         }
         'show HEAD:bucket/cua-driver.json' {
-            if ($scenario -eq 'same-version') { Get-Content -Raw -LiteralPath (Join-Path $workspace 'bucket/cua-driver.json') }
+            if ($scenario -eq 'same-version') { $cuaRaw }
             else { '{"version":"0.37.0"}' }
         }
         'show HEAD:bucket/lineup.json' { '{"version":"0.0.0"}' }
@@ -38,9 +63,11 @@ function git {
 function Start-Sleep { param($Seconds) }
 function Invoke-RestMethod {
     param($Method, $Uri, $Headers, $ErrorAction, $Body, $ContentType)
-    $route = "$Method $Uri" -replace 'https://api.github.com/repos/Hezric/ScoopZephyr', ''
+    $pathPart = if ($Uri.StartsWith($apiRepoPrefix, [StringComparison]::Ordinal)) { $Uri.Substring($apiRepoPrefix.Length) } else { $Uri }
+    $route = "$Method $pathPart"
     # Reuse the same boundary checks for the second independent app transaction.
-    $route = $route.Replace('bucket/lineup.json', 'bucket/cua-driver.json').Replace('42-1-2', '42-1')
+    if ($route.IndexOf('bucket/lineup.json', [StringComparison]::Ordinal) -ge 0) { $route = $route.Replace('bucket/lineup.json', 'bucket/cua-driver.json') }
+    if ($route.IndexOf('42-1-2', [StringComparison]::Ordinal) -ge 0) { $route = $route.Replace('42-1-2', '42-1') }
     $requests.Add($route)
     $payload = if ($Body) { $Body | ConvertFrom-Json }
     switch -CaseSensitive ($route) {
@@ -53,25 +80,21 @@ function Invoke-RestMethod {
             @{}
         }
         'Get /contents/bucket/cua-driver.json?ref=chore%2Fupdate-apps-42-1' {
-            $content = if ($scenario -eq 'already-updated') {
-                [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText((Join-Path $workspace 'bucket/cua-driver.json')).Replace("`r`n", "`n")))
-            } else { 'old-content' }
+            $content = if ($scenario -eq 'already-updated') { $cuaB64 } else { 'old-content' }
             @{ sha = 'base-blob'; content = $content }
         }
         'Put /contents/bucket/cua-driver.json?ref=chore%2Fupdate-apps-42-1' {
             $expectedBranch = 'chore/update-apps-42-1' + $(if ($state.PublishedApps -eq 2) { '-2' })
             if ($payload.branch -ne $expectedBranch -or $payload.sha -ne 'base-blob') { throw 'Manifest write lost concurrency protection.' }
-            $app = if ($state.PublishedApps -eq 2) { 'lineup' } else { 'cua-driver' }
-            $expectedContent = [IO.File]::ReadAllText((Join-Path $workspace "bucket/$app.json")).Replace("`r`n", "`n")
-            $expectedBytes = [Text.Encoding]::UTF8.GetBytes($expectedContent)
-            if ($payload.content -ne [Convert]::ToBase64String($expectedBytes)) { throw 'Published manifest bytes must be UTF-8 with LF newlines.' }
+            $expectedB64 = if ($state.PublishedApps -eq 2) { $lineupB64 } else { $cuaB64 }
+            if ($payload.content -ne $expectedB64) { throw 'Published manifest bytes must be UTF-8 with LF newlines.' }
             @{ commit = @{ sha = 'bot-sha'; message = $payload.message; verification = @{ verified = $true }; author = @{ name = 'github-actions[bot]' } } }
         }
         'Post /pulls' {
             if ($scenario -eq 'pr-rejected') { throw 'PR creation rejected.' }
             $expectedBranch = 'chore/update-apps-42-1' + $(if ($state.PublishedApps -eq 2) { '-2' })
             $app = if ($state.PublishedApps -eq 2) { 'lineup' } else { 'cua-driver' }
-            $version = (Get-Content -Raw -LiteralPath (Join-Path $workspace "bucket/$app.json") | ConvertFrom-Json).version
+            $version = if ($state.PublishedApps -eq 2) { $lineupVersion } else { $cuaVersion }
             $state.Title = "chore(bucket): update ``$app`` to ``$version``"
             if ($scenario -eq 'same-version') { $state.Title = 'chore(bucket): update `cua-driver` manifest' }
             if ($payload.head -ne $expectedBranch -or $payload.base -ne 'main' -or $payload.title -ne $state.Title) { throw "Incorrect per-app update PR: $($payload.title)" }
@@ -93,12 +116,13 @@ function Invoke-RestMethod {
         }
         'Get /actions/workflows/ci.yml/runs?event=pull_request&head_sha=bot-sha' {
             $state.NativeLookups++
+            if ($scenario -eq 'unrelated-run') { return $unrelatedRuns }
             $lookups = $state.NativeLookups
             $conclusion = if ($scenario -eq 'native-failed') { 'failure' } elseif ($lookups -ge 3) { 'success' } else { 'action_required' }
             @{ workflow_runs = @(@{
                 id = 99; event = 'pull_request'; path = '.github/workflows/ci.yml'
                 head_sha = 'bot-sha'; head_branch = ('chore/update-apps-42-1' + $(if ($state.PublishedApps -eq 2) { '-2' }))
-                head_repository = @{ full_name = $(if ($scenario -eq 'unrelated-run') { 'other/repo' } else { 'Hezric/ScoopZephyr' }) }
+                head_repository = @{ full_name = 'Hezric/ScoopZephyr' }
                 pull_requests = @(@{ number = 7 }); status = 'completed'; conclusion = $conclusion
             }) }
         }
@@ -106,9 +130,7 @@ function Invoke-RestMethod {
             if ($scenario -eq 'approval-rejected') { throw 'Approval rejected.' }
         }
         'Get /commits/bot-sha/check-runs' {
-            @{ check_runs = @('test', 'policy' | ForEach-Object {
-                @{ name = $_; head_sha = 'bot-sha'; app = @{ id = 15368 }; status = 'completed'; conclusion = $(if ($scenario -eq 'failed-ci') { 'failure' } else { 'success' }) }
-            }) }
+            if ($scenario -eq 'failed-ci') { $failCheckRuns } else { $okCheckRuns }
         }
         'Get /git/ref/heads/main' {
             @{ object = @{ sha = $(if ($scenario -eq 'concurrent-main') { 'new-main' } elseif ($state.PublishedApps -eq 2) { 'merged-sha' } else { 'base-sha' }) } }
@@ -134,7 +156,7 @@ try {
         $state = @{ PublishedApps = 0; Title = ''; NativeLookups = 0 }
         $requests = [Collections.Generic.List[string]]::new()
         $failure = $null
-        try { & "$PSScriptRoot/excavator.ps1" } catch { $failure = $_ }
+        try { & $excavatorScript } catch { $failure = $_ }
         $merged = 'merged PR' -in $requests
         if ($scenario -in @('success', 'several-apps', 'same-version')) {
             if ($failure) { throw $failure }

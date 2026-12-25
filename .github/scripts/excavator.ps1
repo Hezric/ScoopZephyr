@@ -51,17 +51,11 @@ function New-ContentsUpdateBody {
 function Invoke-GitHubApi {
     param([string]$Method, [string]$Uri, [string]$Body)
 
-    $request = @{
-        Method = $Method
-        Uri = $Uri
-        Headers = $headers
-        ErrorAction = 'Stop'
-    }
     if ($PSBoundParameters.ContainsKey('Body')) {
-        $request.Body = $Body
-        $request.ContentType = 'application/json; charset=utf-8'
+        Invoke-RestMethod -Method $Method -Uri $Uri -Headers $headers -ErrorAction Stop -Body $Body -ContentType 'application/json; charset=utf-8'
+    } else {
+        Invoke-RestMethod -Method $Method -Uri $Uri -Headers $headers -ErrorAction Stop
     }
-    Invoke-RestMethod @request
 }
 
 function Assert-VerifiedBotCommit {
@@ -92,8 +86,10 @@ function Get-ContentsUri {
 $changedPaths = @(& git diff --name-only HEAD --)
 if ($LASTEXITCODE -ne 0) { throw 'Could not read the checkout diff.' }
 
-if ($changedPaths | Where-Object { $_ -notmatch '^bucket/(?:[^/]+/)*[^/]+\.json$' }) {
-    throw 'Only changed bucket JSON manifests can be published.'
+foreach ($cp in $changedPaths) {
+    if ($cp -notmatch '^bucket/(?:[^/]+/)*[^/]+\.json$') {
+        throw 'Only changed bucket JSON manifests can be published.'
+    }
 }
 
 if (-not $changedPaths) {
@@ -116,7 +112,8 @@ foreach ($path in $changedPaths) {
     if ($LASTEXITCODE -eq 0) { continue }
     if ($LASTEXITCODE -ne 1) { throw "Could not compare manifest: $path" }
 
-    $manifest = [IO.File]::ReadAllText($filePath) | ConvertFrom-Json -ErrorAction Stop
+    $rawText = [IO.File]::ReadAllText($filePath)
+    $manifest = $rawText | ConvertFrom-Json -ErrorAction Stop
     if (-not $manifest.version) { throw "Manifest has no version: $path" }
     $previousJson = & git show "HEAD:$path"
     if ($LASTEXITCODE -ne 0) { throw "Could not read the checkout manifest: $path" }
@@ -129,7 +126,7 @@ foreach ($path in $changedPaths) {
     }
 
     # Contents API writes bypass Git's index newline normalization.
-    $contentBytes = [Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText($filePath).Replace("`r`n", "`n"))
+    $contentBytes = [Text.Encoding]::UTF8.GetBytes($rawText.Replace("`r`n", "`n"))
     $contentBase64 = [Convert]::ToBase64String($contentBytes)
     $app = [IO.Path]::GetFileNameWithoutExtension($path)
     $message = New-CommitMessage -App $app -Version $version
@@ -165,11 +162,15 @@ foreach ($path in $changedPaths) {
         $approvedRunId = $null
         for ($attempt = 0; $attempt -lt 120; $attempt++) {
             $runs = (Invoke-GitHubApi -Method Get -Uri "$repoUri/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$tipSha").workflow_runs
-            $native = $runs | Where-Object {
-                $_.event -eq 'pull_request' -and $_.path -eq '.github/workflows/ci.yml' -and
-                $_.head_sha -eq $tipSha -and $_.head_branch -eq $branch -and
-                $_.head_repository.full_name -eq $repository -and $pr.number -in @($_.pull_requests.number)
-            } | Select-Object -First 1
+            $native = $null
+            foreach ($run in $runs) {
+                if ($run.event -eq 'pull_request' -and $run.path -eq '.github/workflows/ci.yml' -and
+                    $run.head_sha -eq $tipSha -and $run.head_branch -eq $branch -and
+                    $run.head_repository.full_name -eq $repository -and $pr.number -in @($run.pull_requests.number)) {
+                    $native = $run
+                    break
+                }
+            }
             if ($native.conclusion -eq 'action_required' -and $native.id -ne $approvedRunId) {
                 $null = Invoke-GitHubApi -Method Post -Uri "$repoUri/actions/runs/$($native.id)/approve"
                 $approvedRunId = $native.id
@@ -178,15 +179,21 @@ foreach ($path in $changedPaths) {
                 throw "Native PR CI failed; update PR #$($pr.number) retained."
             }
             $checks = (Invoke-GitHubApi -Method Get -Uri "$repoUri/commits/$tipSha/check-runs").check_runs
-            $passed = @()
+            $passedCount = 0
             foreach ($name in @('test', 'policy')) {
-                $check = $checks | Where-Object { $_.name -eq $name -and $_.app.id -eq 15368 -and $_.head_sha -eq $tipSha } | Select-Object -First 1
+                $check = $null
+                foreach ($c in $checks) {
+                    if ($c.name -eq $name -and $c.app.id -eq 15368 -and $c.head_sha -eq $tipSha) {
+                        $check = $c
+                        break
+                    }
+                }
                 if ($check.status -eq 'completed' -and $check.conclusion -ne 'success') {
                     throw "Required check '$name' failed for $tipSha; staged branch $branch retained."
                 }
-                if ($check.status -eq 'completed' -and $check.conclusion -eq 'success') { $passed += $name }
+                if ($check.status -eq 'completed' -and $check.conclusion -eq 'success') { $passedCount++ }
             }
-            if ($passed.Count -eq 2 -and $native.conclusion -eq 'success') { $ready = $true; break }
+            if ($passedCount -eq 2 -and $native.conclusion -eq 'success') { $ready = $true; break }
             Start-Sleep -Seconds 10
         }
         if (-not $ready) { throw "Timed out waiting for required checks; staged branch $branch retained." }
