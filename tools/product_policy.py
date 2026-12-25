@@ -8,6 +8,7 @@ import argparse
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 from html.parser import HTMLParser
@@ -146,6 +147,46 @@ def parse(path):
     return text, Links(visible)
 
 
+def _git_index_paths(root):
+    index_path = root / ".git" / "index"
+    if not index_path.is_file():
+        return None
+    data = index_path.read_bytes()
+    if len(data) < 12 or data[:4] != b"DIRC":
+        return None
+    version, count = struct.unpack(">II", data[4:12])
+    if version not in (2, 3):
+        return None
+    paths = []
+    pos = 12
+    for _ in range(count):
+        entry_start = pos
+        if pos + 62 > len(data):
+            return None
+        flags = struct.unpack(">H", data[pos + 60 : pos + 62])[0]
+        pos += 62
+        if version == 3 and (flags & 0x4000):
+            pos += 2
+        nul = data.find(b"\x00", pos)
+        if nul < 0:
+            return None
+        paths.append(data[pos:nul].decode("utf-8", errors="surrogateescape"))
+        entry_len = (nul - entry_start) + 1
+        pos = entry_start + ((entry_len + 7) & ~7)
+    return paths
+
+
+def _local_state_ignored(root):
+    gi = root / ".gitignore"
+    if gi.is_file():
+        lines = [ln.strip() for ln in gi.read_text(encoding="utf8").splitlines()]
+        if any(ln in (".local-state/", ".local-state") for ln in lines) and not any(
+            ln.startswith("!.local-state") for ln in lines
+        ):
+            return True
+    return subprocess.run(["git", "check-ignore", "-q", ".local-state/probe"], cwd=root).returncode == 0
+
+
 def documents(root, package, private):
     root = root.resolve()
     pair = "readme-bilingual-pair"
@@ -154,14 +195,16 @@ def documents(root, package, private):
     privacy = "readme-hygiene-and-privacy"
     readmes = [root / "README.md", root / "README.zh-CN.md"]
     require(all(p.is_file() for p in readmes), offline if package else pair, root)
+    indexed = None if package else _git_index_paths(root)
     if not package:
         dependabot(root / ".github/dependabot.yml")
         if not private:
-            ignored = subprocess.run(
-                ["git", "check-ignore", "-q", ".local-state/probe"]
-            )
-            tracked = subprocess.check_output(["git", "ls-files", ".local-state/"])
-            require(ignored.returncode == 0 and not tracked, privacy, ".local-state/")
+            ignored = _local_state_ignored(root)
+            if indexed is not None:
+                tracked = any(p == ".local-state" or p.startswith(".local-state/") for p in indexed)
+            else:
+                tracked = bool(subprocess.check_output(["git", "ls-files", ".local-state/"], cwd=root))
+            require(ignored and not tracked, privacy, ".local-state/")
     docs = {p: parse(p) for p in readmes}
     for i, p in enumerate(readmes):
         text, links = docs[p]
@@ -213,11 +256,14 @@ def documents(root, package, private):
             )
     paths = list(readmes)
     if not package:
-        tracked = (
-            subprocess.check_output(["git", "ls-files", "-z", "*.md"])
-            .decode()
-            .split("\0")
-        )
+        if indexed is not None:
+            tracked = [p for p in indexed if p.endswith(".md")]
+        else:
+            tracked = (
+                subprocess.check_output(["git", "ls-files", "-z", "*.md"], cwd=root)
+                .decode()
+                .split("\0")
+            )
         paths += [root / name for name in tracked if name and root / name not in docs]
         if (root / "AGENTS.md").exists() and root / "AGENTS.md" not in paths:
             paths.append(root / "AGENTS.md")
