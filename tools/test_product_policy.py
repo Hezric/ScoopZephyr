@@ -4,6 +4,17 @@ from unittest.mock import patch
 import product_policy as policy
 
 
+class ManifestPolicy(TestCase):
+    def test_architecture_inherits_defaults_and_needs_one_hash_per_download(self):
+        source = {"homepage": "https://example.org", "license": "MIT",
+                  "url": "https://example.org/app", "hash": "a" * 64, "architecture": {"64bit": {}}}
+        policy.manifest_sources(source, "demo")
+        for override in ({"license": ""}, {"url": "http://example.org/app"}, {"hash": "bad"},
+                         {"architecture": {"64bit": {"url": [source["url"]] * 2}}}):
+            with self.assertRaises(SystemExit):
+                policy.manifest_sources(source | override, "demo")
+
+
 class BotPolicy(TestCase):
     def test_only_verified_bot_updates_can_use_long_titles(self):
         login = "dependabot[bot]"

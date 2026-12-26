@@ -187,6 +187,20 @@ def _local_state_ignored(root):
     return subprocess.run(["git", "check-ignore", "-q", ".local-state/probe"], cwd=root).returncode == 0
 
 
+def manifest_sources(manifest, name):
+    require(manifest.get("license"), "declare upstream license", name)
+    require(manifest.get("homepage", "").startswith("https://"), "use upstream HTTPS homepage", name)
+    for target in list(manifest.get("architecture", {}).values()) or [{}]:
+        urls = target.get("url", manifest.get("url"))
+        hashes = target.get("hash", manifest.get("hash"))
+        urls = urls if isinstance(urls, list) else [urls]
+        hashes = hashes if isinstance(hashes, list) else [hashes]
+        require(urls and all(urlsplit(url or "").scheme == "https" and urlsplit(url).hostname for url in urls),
+                "use HTTPS artifact URLs", name)
+        require(len(urls) == len(hashes) and all(re.fullmatch(r"[a-fA-F0-9]{64}", h or "") for h in hashes),
+                "pin one SHA256 per artifact", name)
+
+
 def documents(root, package, private):
     root = root.resolve()
     pair = "readme-bilingual-pair"
@@ -198,6 +212,8 @@ def documents(root, package, private):
     indexed = None if package else _git_index_paths(root)
     if not package:
         dependabot(root / ".github/dependabot.yml")
+        for path in (root / "bucket").glob("*.json"):
+            manifest_sources(json.loads(path.read_text(encoding="utf-8")), path.name)
         if not private:
             ignored = _local_state_ignored(root)
             if indexed is not None:
