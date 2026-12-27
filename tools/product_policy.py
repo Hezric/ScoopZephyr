@@ -176,17 +176,6 @@ def _git_index_paths(root):
     return paths
 
 
-def _local_state_ignored(root):
-    gi = root / ".gitignore"
-    if gi.is_file():
-        lines = [ln.strip() for ln in gi.read_text(encoding="utf8").splitlines()]
-        if any(ln in (".local-state/", ".local-state") for ln in lines) and not any(
-            ln.startswith("!.local-state") for ln in lines
-        ):
-            return True
-    return subprocess.run(["git", "check-ignore", "-q", ".local-state/probe"], cwd=root).returncode == 0
-
-
 def manifest_sources(manifest, name):
     require(manifest.get("license"), "declare upstream license", name)
     require(manifest.get("homepage", "").startswith("https://"), "use upstream HTTPS homepage", name)
@@ -215,12 +204,12 @@ def documents(root, package, private):
         for path in (root / "bucket").glob("*.json"):
             manifest_sources(json.loads(path.read_text(encoding="utf-8")), path.name)
         if not private:
-            ignored = _local_state_ignored(root)
             if indexed is not None:
-                tracked = any(p == ".local-state" or p.startswith(".local-state/") for p in indexed)
+                tracked = any(p.split("/", 1)[0] in {".local-state", ".agent-state"} for p in indexed)
             else:
-                tracked = bool(subprocess.check_output(["git", "ls-files", ".local-state/"], cwd=root))
-            require(ignored and not tracked, privacy, ".local-state/")
+                tracked = bool(subprocess.check_output(
+                    ["git", "ls-files", "-z", "--", ".local-state", ".agent-state"], cwd=root))
+            require(not tracked, privacy, "checkout-local state")
     docs = {p: parse(p) for p in readmes}
     for i, p in enumerate(readmes):
         text, links = docs[p]

@@ -100,7 +100,7 @@ $null = $valPs.AddScript({
     $errs = New-Object 'System.Collections.Generic.List[string]'
 
     # 1. Code syntax and style checks (single-pass equivalent of Scoop-00File.Tests.ps1)
-    $exclusions = '[\\/]\.git[\\/]|[\\/]\.local-state[\\/]|\.sublime-workspace$|\.DS_Store$|supporting(\\|/)validator(\\|/)packages(\\|/)*'
+    $exclusions = '[\\/]\.git[\\/]|\.sublime-workspace$|\.DS_Store$|supporting(\\|/)validator(\\|/)packages(\\|/)*'
     $psSyntaxBad = New-Object 'System.Collections.Generic.List[string]'
     $bomBad = New-Object 'System.Collections.Generic.List[string]'
     $eofBad = New-Object 'System.Collections.Generic.List[string]'
@@ -256,7 +256,7 @@ while (`$i -lt `$args.Count) {
 
 function Clear-Mocks {
     foreach ($name in $script:__activeMocks) {
-        Remove-Item -Path "Function:$name" -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath "Function:$name" -ErrorAction SilentlyContinue
     }
     $script:__activeMocks.Clear()
     $script:__mockCalls.Clear()

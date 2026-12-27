@@ -43,5 +43,5 @@ try {
 } finally {
     $env:APPDATA = $originalAppData
     if (![IO.Path]::GetFullPath($root).StartsWith([IO.Path]::GetFullPath($temp).TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Cleanup escaped task temp' }
-    Remove-Item -LiteralPath $root -Recurse -Force
+    [IO.Directory]::Delete($root, $true)
 }
