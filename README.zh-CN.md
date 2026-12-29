@@ -22,7 +22,7 @@ scoop install zephyr/<app_name>
 
 ## 交给智能体
 
-也可以让编程智能体替你推开这扇窗：
+把下面这段话交给你的智能体
 
 ```text
 请在这台 Windows 电脑上添加 ScoopZephyr 软件源：

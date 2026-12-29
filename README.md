@@ -22,7 +22,7 @@ scoop install zephyr/<app_name>
 
 ## Use with an agent
 
-Let your coding agent open the window:
+Give your agent this prompt.
 
 ```text
 Add the ScoopZephyr bucket on this Windows machine:
