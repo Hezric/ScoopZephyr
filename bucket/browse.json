@@ -1,12 +1,12 @@
 {
-    "version": "0.5.2",
+    "version": "0.5.3",
     "description": "Browser automation CLI for coding agents.",
     "homepage": "https://github.com/anomalyco/browse",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://registry.npmjs.org/@opencode/browse-windows-x64-baseline/-/browse-windows-x64-baseline-0.5.2.tgz",
-            "hash": "3e20bbeca95a6d2b5c94d09ae52f09d77696acc850dcae755763722ab5037e81"
+            "url": "https://registry.npmjs.org/@opencode/browse-windows-x64-baseline/-/browse-windows-x64-baseline-0.5.3.tgz",
+            "hash": "8bf8a9238ff709463d9337b893bce56e581f7b4b1d409f5fc69bb0b9674c39cb"
         }
     },
     "extract_dir": "package/bin",
