@@ -8,7 +8,8 @@
         "  - 'autohotkey /script \"$dir\\UX\\install-version.ahk\" [version]'",
         "Uninstall Sub-versions of Interpreter:",
         "  - 'autohotkey /script \"$dir\\UX\\ui-uninstall.ahk\"'",
-        "See also: https://github.com/ScoopInstaller/Extras/issues/10066"
+        "See also: https://github.com/ScoopInstaller/Extras/issues/10066",
+        "Updates belong to Scoop."
     ],
     "url": "https://github.com/AutoHotkey/AutoHotkey/releases/download/v2.0.36/AutoHotkey_2.0.36.zip",
     "hash": "1ee596f7ea09bef288de4576148b870ffc4a87927450efb0756e253d73fb545f",
